@@ -34,31 +34,29 @@ namespace NowAndNext
 
         private void UpdateText(List<Event> ongoing, List<Event> upcoming)
         {
-            StringBuilder sb = new();
+            List<DotLine> lines = new();
             if (ongoing.Count != 0)
             {
-                sb.AppendLine("Now:");
+                lines.Add(new("Now:"));
                 foreach (Event entry in ongoing)
                 {
-                    sb.AppendLine($"    {entry.Subject}");
+                    lines.Add(new(entry.Subject, entry.Color));
                 }
             }
             DateTime? nextStartTime = null;
             if (upcoming.Count != 0)
             {
-                sb.AppendLine("Next:");
+                lines.Add(new("Next:"));
                 foreach (Event entry in upcoming)
                 {
-                    sb.Append("    ");
-                    if (nextStartTime is not null)
-                    {
-                        sb.Append($"+{entry.StartTime.Subtract(nextStartTime ?? DateTime.Now).Minutes}m ");
-                    }
-                    sb.AppendLine($"{entry.Subject}");
+                    string prefix = nextStartTime is not null
+                        ? $"+{entry.StartTime.Subtract(nextStartTime ?? DateTime.Now).Minutes}m "
+                        : "";
+                    lines.Add(new(prefix + entry.Subject, entry.Color));
                     nextStartTime ??= entry.StartTime;
                 }
             }
-            LabelNowAndNextInfo.Text = sb.ToString();
+            LabelNowAndNextInfo.Lines = lines;
 
             string datePattern = CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern;
             string timeFormat = CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern;
@@ -67,7 +65,7 @@ namespace NowAndNext
 
         private void UpdateClock(List<Event> ongoing, List<Event> upcoming)
         {
-            clock.SetEventTimes(upcoming.Select(x => x.StartTime));
+            clock.SetEvents(ongoing.Concat(upcoming));
         }
 
         private void UpdateState()

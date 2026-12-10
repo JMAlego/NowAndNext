@@ -33,7 +33,7 @@
             PicClock = new PictureBox();
             TimerTick = new System.Windows.Forms.Timer(components);
             LabelCurrentTime = new Label();
-            LabelNowAndNextInfo = new Label();
+            LabelNowAndNextInfo = new DotLabel();
             panel1 = new Panel();
             ((System.ComponentModel.ISupportInitialize)PicClock).BeginInit();
             panel1.SuspendLayout();
@@ -120,7 +120,7 @@
         private PictureBox PicClock;
         private System.Windows.Forms.Timer TimerTick;
         private Label LabelCurrentTime;
-        private Label LabelNowAndNextInfo;
+        private DotLabel LabelNowAndNextInfo;
         private Panel panel1;
     }
 }

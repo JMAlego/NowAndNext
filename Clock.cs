@@ -13,8 +13,6 @@ namespace NowAndNext
             throw new NotImplementedException();
         }
 
-        private static readonly List<Brush> SWEEP_BRUSHES = new() { Brushes.LightCoral, Brushes.LightSteelBlue, Brushes.LightPink, Brushes.MediumPurple };
-
         private static readonly int BORDER_PIXELS = 4;
         private static readonly Pen BORDER_PEN = new(BORDER_BRUSH, BORDER_PIXELS);
         private static readonly Pen TICK_PEN_THICK = new(Color.Black, 4);
@@ -24,8 +22,10 @@ namespace NowAndNext
         private static readonly float BIG_TICK_START_RADIUS = 0.8f;
         private static readonly float SMALL_TICK_START_RADIUS = 0.85f;
         private static readonly float TICK_END_RADIUS = 0.9f;
+        private static readonly float LANE_RADIUS_STEP = 0.15f;
+        private static readonly int LANE_COUNT = 5;
 
-        private readonly List<DateTime> eventTimes = new();
+        private List<Event> events = new();
         private readonly Font font;
 
         public Clock(Font font)
@@ -33,23 +33,20 @@ namespace NowAndNext
             this.font = font;
         }
 
-        public void SetEventTimes(IEnumerable<DateTime> events)
+        public void SetEvents(IEnumerable<Event> newEvents)
         {
-            if (events.Any())
-            {
-                eventTimes.RemoveAll(x => !events.Contains(x));
-                foreach (DateTime eventTime in events)
-                {
-                    if (!eventTimes.Contains(eventTime))
-                    {
-                        eventTimes.Add(eventTime);
-                    }
-                }
-            }
-            else
-            {
-                eventTimes.Clear();
-            }
+            events = newEvents.ToList();
+        }
+
+        // The next moment an event starts or ends
+        private DateTime? GetNextBoundary()
+        {
+            DateTime now = DateTime.Now;
+            return events
+                .SelectMany(x => new[] { x.StartTime, x.EndTime })
+                .Where(x => x > now)
+                .Select(x => (DateTime?)x)
+                .Min();
         }
 
         private static TimeSpan GetTimeUntil(DateTime dateTime)
@@ -87,14 +84,6 @@ namespace NowAndNext
             return (float)(GetTimeUntil(dateTime).TotalSeconds / 10.0f);
         }
 
-        private static IEnumerable<Brush> GetSweepBrushes(int count)
-        {
-            for (int i = 0; i < count; i++)
-            {
-                yield return SWEEP_BRUSHES[i % SWEEP_BRUSHES.Count];
-            }
-        }
-
         public void Draw(Graphics graphics)
         {
             int size = (int)Math.Min(graphics.ClipBounds.Width, graphics.ClipBounds.Height);
@@ -120,10 +109,11 @@ namespace NowAndNext
             // Clock Face
             graphics.FillEllipse(FACE_BRUSH, padRectangle);
 
-            // Draw the sweep
-            foreach ((Brush brush, DateTime entry) in GetSweepBrushes(eventTimes.Count).Zip(eventTimes).Reverse())
+            // Draw each event as a coloured segment; gaps stay as the white face.
+            // Overlapping events step inwards so earlier ones remain visible outside later ones.
+            foreach ((Event entry, int lane) in AssignLanes().OrderBy(x => x.Lane))
             {
-                DrawSweep(graphics, brush, padRectangle, entry);
+                DrawSweep(graphics, padRectangle, entry, lane);
             }
 
             // Bezel and dot
@@ -144,13 +134,41 @@ namespace NowAndNext
                 }
             }
 
-            if (eventTimes.Any())
-                DrawTextCentred(graphics, new Point(0, (size / 6)), GetFormattedTimeUntil(eventTimes.First()), font, Brushes.Black);
+            if (GetNextBoundary() is DateTime next)
+                DrawTextCentred(graphics, new Point(0, (size / 6)), GetFormattedTimeUntil(next), font, Brushes.Black);
         }
 
-        private static void DrawSweep(Graphics graphics, Brush brush, Rectangle rectangle, DateTime dateTime)
+        private List<(Event Event, int Lane)> AssignLanes()
         {
-            graphics.FillPie(brush, rectangle, FACE_ANGLE_TOP, GetSweepAngleFromTime(dateTime));
+            List<(Event Event, int Lane)> assigned = new();
+            foreach (Event entry in events.OrderBy(x => x.StartTime).ThenBy(x => x.EndTime))
+            {
+                // Sit inside every earlier event we overlap; only wrap back out when the rings run out
+                int lane = assigned
+                    .Where(x => x.Event.EndTime > entry.StartTime)
+                    .Select(x => x.Lane + 1)
+                    .DefaultIfEmpty(0)
+                    .Max() % LANE_COUNT;
+                assigned.Add((entry, lane));
+            }
+            return assigned;
+        }
+
+        private static void DrawSweep(Graphics graphics, Rectangle rectangle, Event entry, int lane)
+        {
+            // Segment runs from the event start (or now, if underway) to its end, capped at one lap
+            float startAngle = Math.Max(GetSweepAngleFromTime(entry.StartTime), 0);
+            float endAngle = Math.Min(GetSweepAngleFromTime(entry.EndTime), 360);
+            if (endAngle <= startAngle)
+                return;
+
+            float scale = 1.0f - lane * LANE_RADIUS_STEP;
+            Rectangle laneRectangle = new(
+                (int)(rectangle.X * scale), (int)(rectangle.Y * scale),
+                (int)(rectangle.Width * scale), (int)(rectangle.Height * scale));
+
+            using SolidBrush brush = new(entry.Color);
+            graphics.FillPie(brush, laneRectangle, FACE_ANGLE_TOP + startAngle, endAngle - startAngle);
         }
 
         private static void DrawTextCentred(Graphics graphics, Point where, string text, Font font, Brush brush)

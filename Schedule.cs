@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using Microsoft.Office.Interop.Outlook;
 
 namespace NowAndNext
@@ -8,12 +8,14 @@ namespace NowAndNext
         public DateTime StartTime { get; }
         public DateTime EndTime { get; }
         public string Subject { get; }
+        public Color Color { get; }
 
-        public Event(DateTime StartTime, DateTime EndTime, string Subject)
+        public Event(DateTime StartTime, DateTime EndTime, string Subject, Color Color)
         {
             this.StartTime = StartTime;
             this.EndTime = EndTime;
             this.Subject = Subject;
+            this.Color = Color;
         }
     }
 
@@ -21,14 +23,10 @@ namespace NowAndNext
     {
         private static readonly ISet<OlResponseStatus> IGNORED_STATUSES = new HashSet<OlResponseStatus>() { OlResponseStatus.olResponseDeclined, OlResponseStatus.olResponseTentative };
 
-        private static Items? GetDefaultFolderItems()
+        private static readonly List<Color> EVENT_COLORS = new() { Color.LightCoral, Color.LightSteelBlue, Color.LightPink, Color.MediumPurple };
+
+        private static Items? GetDefaultFolderItems(NameSpace mapiNamespace)
         {
-            Microsoft.Office.Interop.Outlook.Application application = new();
-            NameSpace? mapiNamespace = application.Application.GetNamespace("MAPI");
-
-            if (mapiNamespace is null)
-                return null;
-
             MAPIFolder? calendar = mapiNamespace.GetDefaultFolder(OlDefaultFolders.olFolderCalendar);
             if (calendar is null)
                 return null;
@@ -51,7 +49,12 @@ namespace NowAndNext
             if (period < TimeSpan.FromDays(1))
                 period = TimeSpan.FromDays(1);
 
-            Items? appointments = GetDefaultFolderItems();
+            Microsoft.Office.Interop.Outlook.Application application = new();
+            NameSpace? mapiNamespace = application.Application.GetNamespace("MAPI");
+            if (mapiNamespace is null)
+                yield break;
+
+            Items? appointments = GetDefaultFolderItems(mapiNamespace);
 
             if (appointments is null)
                 yield break;
@@ -66,6 +69,7 @@ namespace NowAndNext
 
             Items restrictedAppointments = appointments.Restrict($"[Start] >= '{periodStartString}' AND [Start] < '{periodEndString}'");
 
+            int colorIndex = 0;
             foreach (var item in restrictedAppointments)
             {
                 if (item is not AppointmentItem appointmentItem)
@@ -74,7 +78,7 @@ namespace NowAndNext
                 if (IGNORED_STATUSES.Contains(appointmentItem.ResponseStatus))
                     continue;
 
-                yield return new Event(appointmentItem.Start, appointmentItem.Start.AddMinutes(appointmentItem.Duration), appointmentItem.Subject);
+                yield return new Event(appointmentItem.Start, appointmentItem.Start.AddMinutes(appointmentItem.Duration), appointmentItem.Subject, EVENT_COLORS[colorIndex++ % EVENT_COLORS.Count]);
             }
         }
 

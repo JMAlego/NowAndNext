@@ -42,7 +42,7 @@ Releases come in three flavours:
 - Standalone x64
 - Framework Dependant / Portable
 
-To use the Framework Dependant version you'll need to have [.NET 8 Desktop
+To use the framework-dependent version you'll need to have [.NET 8 Desktop
 Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/8.0/runtime)
 installed.
 
@@ -66,4 +66,3 @@ This project is licensed under the BSD 3-Clause License.
 
 The original project, [now_and_next](https://github.com/sweavo/now_and_next) by
 Steve Carter is licensed under the MIT Licnese.
-
