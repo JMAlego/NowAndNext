@@ -23,7 +23,7 @@ namespace NowAndNext
         private static readonly float SMALL_TICK_START_RADIUS = 0.85f;
         private static readonly float TICK_END_RADIUS = 0.9f;
         private static readonly float LANE_RADIUS_STEP = 0.15f;
-        private static readonly float MIN_LANE_RADIUS = 0.25f;
+        private static readonly int LANE_COUNT = 5;
 
         private List<Event> events = new();
         private readonly Font font;
@@ -143,10 +143,12 @@ namespace NowAndNext
             List<(Event Event, int Lane)> assigned = new();
             foreach (Event entry in events.OrderBy(x => x.StartTime).ThenBy(x => x.EndTime))
             {
-                HashSet<int> busy = assigned.Where(x => x.Event.EndTime > entry.StartTime).Select(x => x.Lane).ToHashSet();
-                int lane = 0;
-                while (busy.Contains(lane))
-                    lane++;
+                // Sit inside every earlier event we overlap; only wrap back out when the rings run out
+                int lane = assigned
+                    .Where(x => x.Event.EndTime > entry.StartTime)
+                    .Select(x => x.Lane + 1)
+                    .DefaultIfEmpty(0)
+                    .Max() % LANE_COUNT;
                 assigned.Add((entry, lane));
             }
             return assigned;
@@ -160,7 +162,7 @@ namespace NowAndNext
             if (endAngle <= startAngle)
                 return;
 
-            float scale = Math.Max(1.0f - lane * LANE_RADIUS_STEP, MIN_LANE_RADIUS);
+            float scale = 1.0f - lane * LANE_RADIUS_STEP;
             Rectangle laneRectangle = new(
                 (int)(rectangle.X * scale), (int)(rectangle.Y * scale),
                 (int)(rectangle.Width * scale), (int)(rectangle.Height * scale));
