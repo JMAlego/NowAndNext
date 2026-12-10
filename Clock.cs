@@ -22,6 +22,8 @@ namespace NowAndNext
         private static readonly float BIG_TICK_START_RADIUS = 0.8f;
         private static readonly float SMALL_TICK_START_RADIUS = 0.85f;
         private static readonly float TICK_END_RADIUS = 0.9f;
+        private static readonly float LANE_RADIUS_STEP = 0.15f;
+        private static readonly float MIN_LANE_RADIUS = 0.25f;
 
         private List<Event> events = new();
         private readonly Font font;
@@ -107,10 +109,11 @@ namespace NowAndNext
             // Clock Face
             graphics.FillEllipse(FACE_BRUSH, padRectangle);
 
-            // Draw each event as a coloured segment; gaps stay as the white face
-            foreach (Event entry in events.OrderByDescending(x => x.StartTime))
+            // Draw each event as a coloured segment; gaps stay as the white face.
+            // Overlapping events step inwards so earlier ones remain visible outside later ones.
+            foreach ((Event entry, int lane) in AssignLanes().OrderBy(x => x.Lane))
             {
-                DrawSweep(graphics, padRectangle, entry);
+                DrawSweep(graphics, padRectangle, entry, lane);
             }
 
             // Bezel and dot
@@ -135,7 +138,21 @@ namespace NowAndNext
                 DrawTextCentred(graphics, new Point(0, (size / 6)), GetFormattedTimeUntil(next), font, Brushes.Black);
         }
 
-        private static void DrawSweep(Graphics graphics, Rectangle rectangle, Event entry)
+        private List<(Event Event, int Lane)> AssignLanes()
+        {
+            List<(Event Event, int Lane)> assigned = new();
+            foreach (Event entry in events.OrderBy(x => x.StartTime).ThenBy(x => x.EndTime))
+            {
+                HashSet<int> busy = assigned.Where(x => x.Event.EndTime > entry.StartTime).Select(x => x.Lane).ToHashSet();
+                int lane = 0;
+                while (busy.Contains(lane))
+                    lane++;
+                assigned.Add((entry, lane));
+            }
+            return assigned;
+        }
+
+        private static void DrawSweep(Graphics graphics, Rectangle rectangle, Event entry, int lane)
         {
             // Segment runs from the event start (or now, if underway) to its end, capped at one lap
             float startAngle = Math.Max(GetSweepAngleFromTime(entry.StartTime), 0);
@@ -143,8 +160,13 @@ namespace NowAndNext
             if (endAngle <= startAngle)
                 return;
 
+            float scale = Math.Max(1.0f - lane * LANE_RADIUS_STEP, MIN_LANE_RADIUS);
+            Rectangle laneRectangle = new(
+                (int)(rectangle.X * scale), (int)(rectangle.Y * scale),
+                (int)(rectangle.Width * scale), (int)(rectangle.Height * scale));
+
             using SolidBrush brush = new(entry.Color);
-            graphics.FillPie(brush, rectangle, FACE_ANGLE_TOP + startAngle, endAngle - startAngle);
+            graphics.FillPie(brush, laneRectangle, FACE_ANGLE_TOP + startAngle, endAngle - startAngle);
         }
 
         private static void DrawTextCentred(Graphics graphics, Point where, string text, Font font, Brush brush)
