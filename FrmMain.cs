@@ -65,17 +65,7 @@ namespace NowAndNext
 
         private void UpdateClock(List<Event> ongoing, List<Event> upcoming)
         {
-            if (false)
-            {
-                clock.SetEventTimes(upcoming.Select(x => x.StartTime));
-            }
-            else
-            {
-                clock.SetEventTimes(
-                    ongoing.Select(x => x.EndTime)
-                        .Concat(upcoming.SelectMany(x => new[] { x.StartTime, x.EndTime }))
-                        .Distinct());
-            }
+            clock.SetEvents(ongoing.Concat(upcoming));
         }
 
         private void UpdateState()
